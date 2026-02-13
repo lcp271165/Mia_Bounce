@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Proyecto Mia Bounce - Gravity Engine</title>
+    <style>
+        /* CSS Moderno y Limpio - Mobile First */
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #f4f4f9;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #gameCanvas {
+            display: block;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
+        }
+
+        .ui-layer {
+            position: absolute;
+            top: 20px;
+            text-align: center;
+            pointer-events: none;
+            z-index: 10;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 15px 25px;
+            border-radius: 30px;
+            border: 1px solid #e0e0e0;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+        }
+
+        h1 {
+            color: #d32f2f;
+            /* Un rojo vibrante */
+            margin: 0;
+            font-size: 1.5rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        p {
+            color: #555;
+            font-size: 0.9rem;
+            margin-top: 5px;
+            font-weight: 500;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="ui-layer">
+        <h1>Mia Gravity</h1>
+        <p>Haz click para que Mia rebote</p>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        /**
+         * Lógica de Simulación de Física v2.1
+         * Update: Integración de assets externos (GitHub Raw)
+         * Autor: Senior Engineer Persona
+         */
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Configuración Global
+        let width, height;
+        const objects = [];
+        const GRAVITY = 0.6;
+        const FRICTION = 0.75;
+
+        // 1. Asset Management
+        const spriteImage = new Image();
+        // IMPORTANTE: Usamos raw.githubusercontent.com para acceder al binario de la imagen
+        // Asumimos que la rama principal es 'main'. Si falla, intentar con 'master'.
+        spriteImage.src = "https://raw.githubusercontent.com/lcp271165/Mia_Bounce/main/mia.jpg";
+
+        // Manejo de error si la imagen no existe o la URL está mal
+        spriteImage.onerror = function () {
+            console.warn("No se pudo cargar la imagen de Mia. Verifica si la rama es 'main' o 'master'. Usando fallback.");
+        };
+
+        class PhysicsObject {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                // Aumentado a 80px para mejor visibilidad de la foto
+                this.size = 80;
+                this.radius = this.size / 2;
+
+                this.dy = 0;
+                this.dx = (Math.random() - 0.5) * 12;
+                this.rotation = 0;
+                this.rotationSpeed = (Math.random() - 0.5) * 0.2;
+
+                // Color de fallback aleatorio por si la imagen falla
+                this.fallbackColor = `hsl(${Math.random() * 360}, 70%, 60%)`;
+            }
+
+            update() {
+                // Física: Gravedad
+                if (this.y + this.radius + this.dy > height) {
+                    this.dy = -this.dy * FRICTION;
+                    this.dx = this.dx * FRICTION;
+                    this.y = height - this.radius;
+                    this.rotationSpeed *= FRICTION;
+                } else {
+                    this.dy += GRAVITY;
+                }
+
+                // Física: Paredes
+                if (this.x + this.radius > width || this.x - this.radius < 0) {
+                    this.dx = -this.dx * FRICTION;
+                }
+
+                this.x += this.dx;
+                this.y += this.dy;
+                this.rotation += this.rotationSpeed;
+
+                if (Math.abs(this.dy) < 0.1 && height - (this.y + this.radius) < 2) {
+                    this.dy = 0;
+                    this.rotationSpeed = 0;
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+
+                // Lógica de Renderizado Robusta
+                if (spriteImage.complete && spriteImage.naturalHeight !== 0) {
+                    // Recortamos la imagen en un círculo para que se vea como una "burbuja" o moneda
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                    ctx.clip(); // Máscara circular
+
+                    // Dibujamos la imagen cuadrada cubriendo el área
+                    ctx.drawImage(spriteImage, -this.radius, -this.radius, this.size, this.size);
+                } else {
+                    // Fallback visual si falla la carga de GitHub
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = this.fallbackColor;
+                    ctx.fill();
+                    ctx.fillStyle = "white";
+                    ctx.font = "12px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText("MIA?", 0, 5);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+
+        function init() {
+            resize();
+            window.addEventListener('resize', resize);
+
+            window.addEventListener('mousedown', (e) => {
+                spawnObject(e.clientX, e.clientY);
+            });
+
+            window.addEventListener('touchstart', (e) => {
+                if (e.cancelable) e.preventDefault();
+                for (let i = 0; i < e.touches.length; i++) {
+                    spawnObject(e.touches[i].clientX, e.touches[i].clientY);
+                }
+            }, { passive: false });
+
+            animate();
+        }
+
+        function spawnObject(x, y) {
+            if (objects.length > 50) objects.shift();
+            objects.push(new PhysicsObject(x, y));
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            ctx.clearRect(0, 0, width, height);
+
+            objects.forEach(obj => {
+                obj.update();
+                obj.draw();
+            });
+        }
+
+        init();
+
+    </script>
+</body>
+
+</html>
